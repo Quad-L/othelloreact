@@ -166,7 +166,7 @@ props の名前は目安で、詳しくは詳細設計で決める。
 | `HUMAN`、`CPU`、`CPU_DELAY` | CPU 対戦での担当（人間が黒）と待ち時間 | `app.js` | F-11 |
 | `isCpuTurn(game, mode)` | CPU の番か（＝考え中か） | `app.js` の `isCpuTurn` | F-11 |
 | `undoForMode(game, mode)` | 2人対戦は1手、CPU 対戦は人間の番まで戻す | `app.js` | F-12 |
-| `getMessage(game, view)` | 手番、パス、考え中、勝敗の文 | `renderer.js` | F-06、F-09、F-13 |
+| `getMessage(game, mode)` | 手番、パス、考え中、勝敗の文。考え中かは `isCpuTurn` で求める | `renderer.js` | F-06、F-09、F-13 |
 
 文言と動きは素の JS 版と同じにする。素の JS 版のテスト（`app.test.js`、`renderer.test.js`）は写していないので、テストは新しく書く（素の JS 版のテストの項目を参考にしてよい）。
 
