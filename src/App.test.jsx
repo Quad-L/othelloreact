@@ -1,4 +1,4 @@
-// App の結合テスト（詳細設計書 10.4 の IT-01〜02、16.5 の IT-03〜07）
+// App の結合テスト（詳細設計書 10.4 の IT-01〜02、16.5 の IT-03〜07、19.2 の IT-08〜13）
 // 本物の game/ の関数と部品を組み合わせて、起動したときの画面と、クリックしたあとの画面を確かめる。
 
 import { describe, it, expect } from 'vitest'
@@ -124,5 +124,95 @@ describe('App（2人で遊ぶ）', () => {
     for (const item of getScoreItems()) {
       expect(item).not.toHaveClass('is-turn')
     }
+  })
+})
+
+/** 押せるマスのラベルを、盤の並び順で返す */
+function getEnabledLabels() {
+  return getCells()
+    .filter((cell) => !cell.disabled)
+    .map((cell) => cell.getAttribute('aria-label'))
+}
+
+/** 初期状態の表示になっていることを確かめる（詳細設計書 19.2） */
+function expectInitialView() {
+  const [black, white] = getScoreItems()
+  expect(black).toHaveTextContent('黒 2')
+  expect(white).toHaveTextContent('白 2')
+  expect(screen.getByRole('status')).toHaveTextContent('黒の番です')
+  expect(getEnabledLabels()).toEqual([
+    '3行4列 置けます',
+    '4行3列 置けます',
+    '5行6列 置けます',
+    '6行5列 置けます',
+  ])
+  expect(screen.queryByRole('button', { name: /最後の手$/ })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '待った' })).toBeDisabled()
+}
+
+describe('App（待った・最初から）', () => {
+  it('IT-08: 起動直後は「待った」を押せず、「最初から」は押せる', () => {
+    render(<App />)
+    expect(screen.getByRole('button', { name: '待った' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '最初から' })).toBeEnabled()
+  })
+
+  it('IT-09: 1 手打って「待った」を押すと、初期状態に戻る', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+
+    await playMoves(user, [[2, 3]])
+    await user.click(screen.getByRole('button', { name: '待った' }))
+
+    expectInitialView()
+  })
+
+  it('IT-10: 2人対戦の「待った」は 1 手だけ戻す', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+
+    await playMoves(user, [[2, 3], [2, 2]])
+    await user.click(screen.getByRole('button', { name: '待った' }))
+
+    const [black, white] = getScoreItems()
+    expect(black).toHaveTextContent('黒 4')
+    expect(white).toHaveTextContent('白 1')
+    expect(screen.getByRole('status')).toHaveTextContent('白の番です')
+    expect(screen.getByRole('button', { name: '3行4列 黒 最後の手' })).toBeInTheDocument()
+  })
+
+  it('IT-11: 1 手打って「最初から」を押すと、初期状態に戻る', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+
+    await playMoves(user, [[2, 3]])
+    await user.click(screen.getByRole('button', { name: '最初から' }))
+
+    expectInitialView()
+  })
+
+  it('IT-12: 終局したあと「最初から」を押すと、初期状態に戻る', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+
+    await playMoves(user, FINISH_MOVES)
+    await user.click(screen.getByRole('button', { name: '最初から' }))
+
+    expectInitialView()
+  })
+
+  it('IT-13: 終局したあと「待った」を押すと、対局中に戻って続きを打てる', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+
+    await playMoves(user, FINISH_MOVES)
+    await user.click(screen.getByRole('button', { name: '待った' }))
+
+    const [black, white] = getScoreItems()
+    expect(black).toHaveTextContent('黒 9')
+    expect(white).toHaveTextContent('白 3')
+    expect(screen.getByRole('status')).toHaveTextContent('黒の番です')
+    expect(screen.getByRole('button', { name: '3行5列 白 最後の手' })).toBeInTheDocument()
+    expect(getEnabledLabels().length).toBeGreaterThan(0)
   })
 })
