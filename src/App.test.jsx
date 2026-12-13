@@ -1,9 +1,11 @@
-// App の結合テスト（詳細設計書 10.4 の IT-01〜02、16.5 の IT-03〜07、19.2 の IT-08〜13）
+// App の結合テスト（詳細設計書 10.4 の IT-01〜02、16.5 の IT-03〜07、19.2 の IT-08〜13、23.2 の IT-14〜25）
 // 本物の game/ の関数と部品を組み合わせて、起動したときの画面と、クリックしたあとの画面を確かめる。
 
-import { describe, it, expect } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { StrictMode } from 'react'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { render, screen, within, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { CPU_DELAY } from './match/match.js'
 import App from './App.jsx'
 
 /** 「盤面」という名前のまとまりの中のボタン（マス）をすべて返す */
@@ -214,5 +216,207 @@ describe('App（待った・最初から）', () => {
     expect(screen.getByRole('status')).toHaveTextContent('黒の番です')
     expect(screen.getByRole('button', { name: '3行5列 白 最後の手' })).toBeInTheDocument()
     expect(getEnabledLabels().length).toBeGreaterThan(0)
+  })
+})
+
+// ---------- CPU 対戦（詳細設計書 23.2） ----------
+
+const CPU_LABEL = 'CPUと対戦（あなたが黒）'
+const PVP_LABEL = '2人で対戦'
+
+/** 対戦モードの選択欄 */
+function getModeSelect() {
+  return screen.getByRole('combobox', { name: '対戦モード' })
+}
+
+/**
+ * 偽のタイマーを ms ミリ秒進める。
+ * 進めた間に CPU が打った結果を画面に反映させるため、act で包む（詳細設計書 20 章）
+ */
+function advance(ms) {
+  act(() => {
+    vi.advanceTimersByTime(ms)
+  })
+}
+
+/** CPU 対戦で人間がパスする手順（人間の 7 手）。詳細設計書 23.2 */
+const CPU_PASS_MOVES = [[2, 3], [5, 1], [3, 2], [5, 4], [2, 1], [1, 5], [4, 1]]
+
+describe('App（CPU 対戦）', () => {
+  let user
+
+  beforeEach(() => {
+    // setTimeout を偽物に置き換え、時間を一瞬で進められるようにする
+    vi.useFakeTimers()
+    // React Testing Library は、操作のあと setTimeout(0) で一瞬待つ。偽のタイマーのときに
+    // 自分で時間を進める処理は、jest というグローバルがあるときしか動かないので、
+    // この describe の間だけ、同じ名前で Vitest の機能を置く（詳細設計書 20 章）
+    vi.stubGlobal('jest', { advanceTimersByTime: (ms) => vi.advanceTimersByTime(ms) })
+    // user-event も中で時間を待つので、偽のタイマーの進め方を教える
+    user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+
+  /** 対戦モードを選ぶ */
+  async function selectMode(label) {
+    await user.selectOptions(getModeSelect(), label)
+  }
+
+  it('IT-14: 起動時の対戦モードは「2人で対戦」', () => {
+    render(<App />)
+    expect(getModeSelect()).toHaveValue('pvp')
+  })
+
+  it('IT-15: CPU 対戦で黒が打つと、CPU が考え中になり盤を押せない', async () => {
+    render(<App />)
+    await selectMode(CPU_LABEL)
+
+    await playMoves(user, [[2, 3]])
+
+    expect(screen.getByRole('status')).toHaveTextContent('CPU（白）が考えています…')
+    expect(getEnabledLabels()).toEqual([])
+    expect(screen.getByRole('button', { name: '待った' })).toBeEnabled()
+  })
+
+  it('IT-16: 599 ミリ秒では、CPU はまだ打たない', async () => {
+    render(<App />)
+    await selectMode(CPU_LABEL)
+    await playMoves(user, [[2, 3]])
+
+    advance(CPU_DELAY - 1)
+
+    expect(screen.getByRole('status')).toHaveTextContent('CPU（白）が考えています…')
+    const [black, white] = getScoreItems()
+    expect(black).toHaveTextContent('黒 4')
+    expect(white).toHaveTextContent('白 1')
+  })
+
+  it('IT-17: 600 ミリ秒たつと CPU が打ち、黒の番に戻る', async () => {
+    render(<App />)
+    await selectMode(CPU_LABEL)
+    await playMoves(user, [[2, 3]])
+
+    advance(CPU_DELAY)
+
+    expect(screen.getByRole('button', { name: '5行3列 白 最後の手' })).toBeInTheDocument()
+    const [black, white] = getScoreItems()
+    const total = Number(black.textContent.match(/\d+/)[0]) + Number(white.textContent.match(/\d+/)[0])
+    expect(total).toBe(6)
+    expect(screen.getByRole('status')).toHaveTextContent('黒の番です')
+    expect(getEnabledLabels().length).toBeGreaterThan(0)
+    expect(getModeSelect()).toHaveValue('cpu')
+  })
+
+  it('IT-18: CPU が打ったあと「待った」を押すと、2 手戻って初期状態になる', async () => {
+    render(<App />)
+    await selectMode(CPU_LABEL)
+    await playMoves(user, [[2, 3]])
+    advance(CPU_DELAY)
+
+    await user.click(screen.getByRole('button', { name: '待った' }))
+
+    expectInitialView()
+  })
+
+  it('IT-19: 考え中に「最初から」を押すと、CPU は打たない', async () => {
+    render(<App />)
+    await selectMode(CPU_LABEL)
+    await playMoves(user, [[2, 3]])
+
+    await user.click(screen.getByRole('button', { name: '最初から' }))
+    advance(CPU_DELAY * 2)
+
+    expectInitialView()
+  })
+
+  it('IT-20: 考え中に「待った」を押すと、1 手戻り、CPU は打たない', async () => {
+    render(<App />)
+    await selectMode(CPU_LABEL)
+    await playMoves(user, [[2, 3]])
+
+    await user.click(screen.getByRole('button', { name: '待った' }))
+    advance(CPU_DELAY * 2)
+
+    expectInitialView()
+  })
+
+  it('IT-21: 考え中に「2人で対戦」に変えると、最初からになり、CPU は打たない', async () => {
+    render(<App />)
+    await selectMode(CPU_LABEL)
+    await playMoves(user, [[2, 3]])
+
+    await selectMode(PVP_LABEL)
+    advance(CPU_DELAY * 2)
+
+    expectInitialView()
+    expect(getModeSelect()).toHaveValue('pvp')
+  })
+
+  it('IT-22: 2人対戦で 1 手打ってから CPU 対戦に変えると、最初からになる', async () => {
+    render(<App />)
+    await playMoves(user, [[2, 3]])
+
+    await selectMode(CPU_LABEL)
+
+    expectInitialView()
+    expect(getModeSelect()).toHaveValue('cpu')
+  })
+
+  it('IT-23: 人間がパスすると、考え中でもパスを知らせる', async () => {
+    render(<App />)
+    await selectMode(CPU_LABEL)
+    // 人間の手を打つたびに 600 ミリ秒進めて、CPU の応手を待つ
+    for (const move of CPU_PASS_MOVES) {
+      await playMoves(user, [move])
+      advance(CPU_DELAY)
+    }
+
+    const message = screen.getByRole('status')
+    expect(message).toHaveTextContent('黒は置ける場所がないのでパスです。CPU（白）が考えています…')
+    expect(message).toHaveClass('message--pass')
+    expect(getEnabledLabels()).toEqual([])
+    const [black, white] = getScoreItems()
+    expect(black).toHaveTextContent('黒 5')
+    expect(white).toHaveTextContent('白 13')
+  })
+
+  it('IT-24: 人間がパスしたあと、CPU が続けて打ち、黒の番に戻る', async () => {
+    render(<App />)
+    await selectMode(CPU_LABEL)
+    for (const move of CPU_PASS_MOVES) {
+      await playMoves(user, [move])
+      advance(CPU_DELAY)
+    }
+
+    advance(CPU_DELAY)
+
+    expect(screen.getByRole('status')).toHaveTextContent('黒の番です')
+    const [black, white] = getScoreItems()
+    expect(black).toHaveTextContent('黒 4')
+    expect(white).toHaveTextContent('白 15')
+    expect(screen.getByRole('button', { name: '3行1列 白 最後の手' })).toBeInTheDocument()
+  })
+
+  it('IT-25: main.jsx と同じく StrictMode で包んでも、CPU 対戦が普通に動く', async () => {
+    // StrictMode が useEffect を 2 回動かすのは、最初に画面に出たときだけ（詳細設計書 22.4）。
+    // 後片付けを忘れた間違いは、このテストではなく IT-19〜21 が見つける
+    render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    )
+    await selectMode(CPU_LABEL)
+    await playMoves(user, [[2, 3]])
+
+    expect(vi.getTimerCount()).toBe(1)
+
+    advance(CPU_DELAY)
+
+    expect(screen.getByRole('button', { name: '5行3列 白 最後の手' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('黒の番です')
   })
 })
