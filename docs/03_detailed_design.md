@@ -9,6 +9,12 @@
 | 2 | `match/match.js` | Step 1 | 作成済み |
 | 3 | `match/message.js` | Step 1 | 作成済み |
 | 4 | テストの観点（Step 1） | Step 1 | 作成済み |
+| 5 | 部品の共通ルールとテストの準備 | Step 2 | 作成済み |
+| 6 | `Stone` | Step 2 | 作成済み |
+| 7 | `Cell` | Step 2 | 作成済み |
+| 8 | `Board` | Step 2 | 作成済み |
+| 9 | `App`（盤の表示まで）と `main.jsx` | Step 2 | 作成済み |
+| 10 | テストの観点（Step 2） | Step 2 | 作成済み |
 
 ---
 
@@ -36,6 +42,8 @@
 | `UT-B`、`UT-G`、`UT-C` | `game/board.js`、`game/game.js`、`ai/cpu.js` | 素の JS 版から写したテスト。変えない |
 | `UT-M` | `match/match.js` | 新しく作る |
 | `UT-MSG` | `match/message.js` | 新しく作る |
+| `UT-STONE`、`UT-CELL`、`UT-BOARD` など | 各部品（`components/`）の単体テスト | 部品の名前を大文字にしたもの。`UT-B`（`board.js`）と見分けるため、略さない |
+| `IT` | `App` の結合テスト | 素の JS 版の `IT` とは別の番号として、01 から数え直す |
 
 テストの名前は `'UT-M-01: 〇〇'` のように、ID と観点を書く（写したテストと同じ形）。
 
@@ -178,3 +186,171 @@ UT-MSG-01〜06 は、素の JS 版の UT-R-01〜06 と同じ観点（文言が�
 ### 4.3 回帰テスト
 
 写した `game/`、`ai/` のテスト（56 件）も毎回すべて実行し、合格することを確かめる。
+
+---
+
+## 5. 部品の共通ルールとテストの準備（Step 2）
+
+### 5.1 部品の書き方
+
+- 部品は**関数**で書き、props は引数の分割代入で受け取る（例: `function Cell({ row, col, color })`）。どの props を使うかが、1 行目で分かる。
+- 1 ファイルに 1 部品。`export default` で公開する（ひな形の `App.jsx` と同じ）。
+- **props には、その Step で使うものだけを持たせる。** 後の Step で要るもの（最後の手、裏返り、押されたときの関数）は、その Step で足す（各部品の章の末尾に書く）。
+- class 名は素の JS 版と同じ BEM（`ブロック__要素--状態`。例: `stone--black`、`cell--valid`）。見た目は Step 6 で CSS を書くときに決めるので、class 名は今のうちに決めておく。
+
+### 5.2 テストの準備
+
+| ファイル | 内容 | 理由 |
+|----------|------|------|
+| `src/setupTests.js`（新しく作る） | `@testing-library/jest-dom/vitest` を読み込む。`afterEach` で `cleanup` を呼ぶ | 下の 2 点 |
+| `vite.config.js` | `test.setupFiles` に `./src/setupTests.js` を加える | すべてのテストの前に読み込むため |
+
+- **jest-dom**: `toBeDisabled()`（押せない）、`toHaveClass()`（class が付いている）などの確かめ方を足す道具。読みやすいテストになる。
+- **`cleanup`**: テストで描いた画面を消す。React Testing Library は、`afterEach` がグローバルにあるときだけ自動で消す。Vitest は初期設定ではグローバルにしないので、自分で呼ぶ。忘れると、前のテストの画面が残って数がずれる。
+- セットアップファイルは、写した `src/test/`（変えないフォルダ）には置かない。
+
+### 5.3 部品のテストの書き方
+
+React Testing Library は「**利用者から見えるもの**で探す」ことを勧めている。このリポジトリでも、次の順で探し方を選ぶ。
+
+1. **役割と名前**（`getByRole('button', { name: '3行4列 置けます' })`）: 読み上げソフトに伝わる形で探す。読み上げ用のラベルが正しいことも同時に確かめられる。
+2. **class 名**（`container.querySelector('.stone--black')`）: 役割も文字もない飾り（石）だけに使う。
+
+- 1 回で 1 つの観点を確かめる。部品の単体テストでは、props を直接渡して状態を作る（ゲームを進めなくてよい）。
+
+---
+
+## 6. `Stone`（石）
+
+| props | 型 | 意味 |
+|-------|----|------|
+| `color` | `BLACK` / `WHITE` | 石の色 |
+
+```jsx
+<span className="stone stone--black" />   // color が WHITE なら stone--white
+```
+
+- 中身のない飾り。読み上げ用の情報は持たない（色は、石を置いた `Cell` のラベルで伝える）。
+- 裏返りの動き（`flip`）は Step 6 で足す。
+
+---
+
+## 7. `Cell`（1 マス）
+
+| props | 型 | 意味 |
+|-------|----|------|
+| `row`、`col` | 0〜7 | 位置 |
+| `color` | `EMPTY` / `BLACK` / `WHITE` | そのマスの石 |
+| `valid` | boolean | 今の手番で置けるか |
+
+```jsx
+<button className="cell cell--valid" aria-label="3行4列 置けます">   // 置けるとき
+<button className="cell" aria-label="4行4列 白" disabled>            // 石があるとき
+  <Stone color={WHITE} />
+</button>
+```
+
+**読み上げ用のラベル（`aria-label`）**: 素の JS 版と同じ。位置は人が数える形（1 から数える）にする。
+
+| 状態 | ラベル |
+|------|--------|
+| 石がある | `4行4列 白`（色は `NAME` で求める） |
+| 石がなく、置ける | `3行4列 置けます` |
+| 石がなく、置けない | `1行1列` |
+
+- `valid` が `false` のときは `disabled` にする。置けないマスは、押すこともキーボードで選ぶこともできない。
+- 置けるときだけ `cell--valid` を付ける（Step 6 で目印の見た目を付ける）。
+- **素の JS 版の `data-row`、`data-col` は付けない。** 素の JS 版は盤全体で 1 つのクリックの受け口を持ち（イベントの委譲）、どのマスかを `data-` 属性から読んでいた。React では、マスごとに押されたときの関数を渡せるので（Step 3）、属性で位置を伝える必要がない。
+- 押されたときの関数（`onPlay`）は Step 3、最後の手（`last`）は Step 3、裏返り（`flip`）は Step 6 で足す。
+
+---
+
+## 8. `Board`（盤）
+
+| props | 型 | 意味 |
+|-------|----|------|
+| `board` | `number[][]` | 盤面（`game.board`） |
+| `validMoves` | `[row, col][]` | 置けるマス。置けるマスがないとき（終局、CPU が考え中）は空の配列 |
+
+```jsx
+<div className="board" role="group" aria-label="盤面">
+  {/* 64 個の Cell。1 行目の左から右、2 行目の左から右…の順 */}
+</div>
+```
+
+- `validMoves` を `"row,col"` の文字列の集まり（`Set`）に直してから、各マスで「置けるか」を調べる（素の JS 版と同じ）。64 マスそれぞれで配列を探し直さずに済む。
+- `Cell` の `key` は `` `${row}-${col}` ``（基本設計 4.3）。
+- 盤は 2 重の配列なので、`flatMap` で 1 列の `Cell` の並びにする（`<div>` を行ごとに入れない）。Step 6 の CSS で 8 列に並べる。
+
+**役割を `grid` から `group` に変える:** 素の JS 版は `role="grid"`（表のように行と列で操作する部品）にしていた。
+しかし `grid` は、中に「行」と「セル」の役割を持つ要素を入れ、矢印キーで動けるようにする決まりがある。素の JS 版はそうなっておらず、読み上げソフトに間違った形を伝えていた。
+今回は、まとまりを表すだけの `role="group"` にし、名前（`盤面`）を付ける。見た目と動きは変わらない。
+
+---
+
+## 9. `App`（盤の表示まで）と `main.jsx`
+
+Step 2 では、`game` を持って盤を表示するところまで作る。押しても何も起きない。
+
+```jsx
+function App() {
+  const [game] = useState(createGame)
+  const validMoves = game.status === 'playing' ? getValidMoves(game.board, game.currentPlayer) : []
+  return (
+    <main className="app">
+      <h1 className="title">オセロ</h1>
+      <Board board={game.board} validMoves={validMoves} />
+    </main>
+  )
+}
+```
+
+- **`useState(createGame)` と、関数そのものを渡す。** `useState(createGame())` と書くと、描き直すたびに `createGame()` が動いて、使われない盤を毎回作る。関数を渡すと、React は最初の 1 回だけ呼ぶ（初期化の関数）。
+- `setGame` は、使い始める Step 3 で受け取る。
+- `validMoves` は state にせず、描くたびに `game` から計算する（基本設計 2.1）。Step 5 で「CPU が考え中なら空」の条件を足す。
+- 全体を `<main>` で囲む。ページの主な内容であることを、読み上げソフトに伝えるため。
+- `main.jsx` は Step 6 まで変えない（CSS は Step 6 で読み込む）。Step 2 の確認は自動テストで行い、ブラウザでの見た目は確かめない。
+
+---
+
+## 10. テストの観点（Step 2）
+
+### 10.1 `Stone`（UT-STONE）
+
+| ID | props | 期待結果 |
+|----|-------|----------|
+| UT-STONE-01 | `color={BLACK}` | `stone` と `stone--black` の class を持つ要素がある |
+| UT-STONE-02 | `color={WHITE}` | `stone` と `stone--white` の class を持つ要素がある |
+
+### 10.2 `Cell`（UT-CELL）
+
+| ID | props | 期待結果 |
+|----|-------|----------|
+| UT-CELL-01 | 空・置けない（0, 0） | ラベル `1行1列`、押せない、石がない、`cell--valid` がない |
+| UT-CELL-02 | 空・置ける（2, 3） | ラベル `3行4列 置けます`、押せる、`cell--valid` がある |
+| UT-CELL-03 | 白い石（3, 3） | ラベル `4行4列 白`、押せない、白い石がある |
+| UT-CELL-04 | 黒い石（7, 7） | ラベル `8行8列 黒`、黒い石がある（右下の端でも 1 から数えた位置になる） |
+
+### 10.3 `Board`（UT-BOARD）
+
+| ID | props | 期待結果 |
+|----|-------|----------|
+| UT-BOARD-01 | 初期の盤・置けるマスなし | `盤面` という名前のまとまりの中に、ボタンが 64 個ある |
+| UT-BOARD-02 | 同上 | 並び順: 1 個目が `1行1列`、8 個目が `1行8列`、9 個目が `2行1列`、64 個目が `8行8列` |
+| UT-BOARD-03 | 同上 | 石の数と色: ラベルが `黒` で終わるマスが 2 個、`白` で終わるマスが 2 個 |
+| UT-BOARD-04 | 置けるマス 2 つ（(0,0)、(7,7)） | 押せるボタンはその 2 つだけ（ラベル `1行1列 置けます`、`8行8列 置けます`） |
+
+- UT-BOARD-04 は、盤のルールとは関係のない位置を渡す。`Board` が自分で置ける場所を計算せず、渡された `validMoves` だけを使うこと（基本設計 4.2 の決まり 4）を確かめるため。
+
+### 10.4 `App`（IT）
+
+| ID | 操作 | 期待結果 |
+|----|------|----------|
+| IT-01 | 起動する | 見出し `オセロ`、盤のボタンが 64 個、黒 2 個・白 2 個（ラベルで数える） |
+| IT-02 | 起動する | 置けるマスは `3行4列`、`4行3列`、`5行6列`、`6行5列` の 4 つで、押せるボタンはその 4 つだけ |
+
+IT-02 は、`App` が `getValidMoves` で求めた結果を `Board` に正しく渡していることを確かめる（F-05）。
+
+### 10.5 回帰テスト
+
+Step 1 までの 77 件もすべて実行し、合格することを確かめる。
