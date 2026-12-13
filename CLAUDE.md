@@ -40,7 +40,7 @@
 
 | ファイル | 内容 |
 |---|---|
-| `docs/01_requirements.md` | 要件定義。機能は「元の othello v2.0 と同じ」とし、違い（このリポジトリで学ぶこと、対象外）だけを書く |
+| `docs/01_requirements.md` | 要件定義。機能は「元の othello v2.0 と同じ」とし、違い（このリポジトリで学ぶこと、対象外）を中心に書く。元の othello は非公開で読み手が見られないため、機能の ID と名前の一覧（F-01〜F-16）だけは載せる |
 | `docs/02_basic_design.md` | 基本設計。中心は**部品の分け方**と **state の置き場所**（元の `app.js` の `state`、`mode`、`timerId` をそれぞれ何にするか） |
 | `docs/03_detailed_design.md` | 詳細設計（部品ごとに、作る直前に書く） |
 | `docs/04_system_test.md` | システムテスト |
