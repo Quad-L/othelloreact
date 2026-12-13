@@ -15,6 +15,12 @@
 | 8 | `Board` | Step 2 | 作成済み |
 | 9 | `App`（盤の表示まで）と `main.jsx` | Step 2 | 作成済み |
 | 10 | テストの観点（Step 2） | Step 2 | 作成済み |
+| 11 | 操作のテストの準備（Step 3） | Step 3 | 作成済み |
+| 12 | `ScoreBoard` | Step 3 | 作成済み |
+| 13 | `Message` | Step 3 | 作成済み |
+| 14 | `Cell`・`Board` の変更（押す、最後の手） | Step 3 | 作成済み |
+| 15 | `App` の変更（石を打つ） | Step 3 | 作成済み |
+| 16 | テストの観点（Step 3） | Step 3 | 作成済み |
 
 ---
 
@@ -354,3 +360,192 @@ IT-02 は、`App` が `getValidMoves` で求めた結果を `Board` に正しく
 ### 10.5 回帰テスト
 
 Step 1 までの 77 件もすべて実行し、合格することを確かめる。
+
+---
+
+## 11. 操作のテストの準備（Step 3）
+
+### 11.1 `user-event` を入れる
+
+クリックを再現するため、`@testing-library/user-event`（開発用の依存）を入れる。
+
+| 道具 | すること | 採否 |
+|------|----------|------|
+| `fireEvent`（React Testing Library に入っている） | `click` などのイベントを 1 つだけ起こす | 不採用 |
+| `user-event` | 本物の利用者と同じ順で、マウスの動き（乗せる、押す、離す、クリック）を起こす。押せないボタンは押せない | **採用** |
+
+利用者から見える形で確かめる方針（5.3）に合うので、`user-event` を使う。
+
+### 11.2 書き方
+
+```jsx
+it('…', async () => {
+  const user = userEvent.setup()       // テストごとに 1 回作る
+  render(<App />)
+  await user.click(screen.getByRole('button', { name: '3行4列 置けます' }))
+  expect(…)
+})
+```
+
+- `user.click` は終わるまで待つ必要がある（`async` / `await`）。`await` を忘れると、クリックの前に確かめてしまい、テストが正しく動かない。
+- Step 5 で偽のタイマーを使うときは、`userEvent.setup({ advanceTimers: vi.advanceTimersByTime })` とする（`user-event` も内部で時間を待つため）。そのときに詳しく決める。
+
+---
+
+## 12. `ScoreBoard`（石数）
+
+| props | 型 | 意味 |
+|-------|----|------|
+| `black`、`white` | number | 石の数 |
+| `turn` | `BLACK` / `WHITE` / `null` | 手番の色。対局中でなければ `null` |
+
+```jsx
+<ul className="score" aria-label="石の数">
+  <li className="score__item score__item--black is-turn">   {/* 手番の側に is-turn */}
+    <Stone color={BLACK} />黒 <strong>2</strong>
+  </li>
+  <li className="score__item score__item--white">
+    <Stone color={WHITE} />白 <strong>2</strong>
+  </li>
+</ul>
+```
+
+- **リスト（`ul` と `li`）にする。** 黒と白の 2 つの項目が並んだものなので、読み上げソフトに「2 項目のリスト」と伝わる。テストでも役割（`listitem`）で探せる（5.3）。素の JS 版は `div` だった。
+- 手番の強調（`is-turn`）は見た目だけ。読み上げソフトには、手番を `Message` で伝える。
+- 色の名前は `NAME`、石は `Stone` を使う（基本設計 4.2 の決まり 2「2 か所以上で使う見た目は部品にする」）。
+
+---
+
+## 13. `Message`（メッセージ）
+
+| props | 型 | 意味 |
+|-------|----|------|
+| `text` | string | 表示する文（`getMessage` の結果） |
+| `pass` | boolean | パスがあったか（F-13） |
+
+```jsx
+<p className="message message--pass" role="status">白は置ける場所がないのでパスです。黒の番です</p>
+```
+
+- `pass` が `true` のときだけ `message--pass` を付ける。目立たせる見た目は Step 6 で作る。
+- `role="status"`: 中身が変わると、読み上げソフトが読み上げる（素の JS 版と同じ）。盤を見なくても、手番やパスが伝わる。
+
+---
+
+## 14. `Cell`・`Board` の変更（押す、最後の手）
+
+Step 2 で作った部品に、props を足す。
+
+### 14.1 `Cell`
+
+| 足す props | 型 | 意味 |
+|------------|----|------|
+| `last` | boolean | 最後に打たれたマスか（F-14） |
+| `onPlay` | `(row, col) => void` | 押されたときに呼ぶ関数 |
+
+- 押されたら `onPlay(row, col)` を呼ぶ。`Cell` は自分の位置を知っているので、位置を付けて親に知らせる。
+- `last` が `true` なら `cell--last` を付け、ラベルの最後に ` 最後の手` を付ける（例: `3行4列 黒 最後の手`。素の JS 版と同じ）。
+- 最後の手のマスには必ず石があり、置けないので、`置けます` と ` 最後の手` が同時に付くことはない。
+
+### 14.2 `Board`
+
+| 足す props | 型 | 意味 |
+|------------|----|------|
+| `lastMove` | `[row, col]` / `null` | 最後に打たれたマス（`game.lastMove`） |
+| `onPlay` | `(row, col) => void` | 各 `Cell` にそのまま渡す |
+
+- 各マスの `last` は、行と列が `lastMove` と同じかで決める。
+
+**名前の付け方:** 部品が受け取る関数は `on〇〇`（`onPlay`）、`App` の中でそれを処理する関数は `handle〇〇`（`handlePlay`）と呼ぶ。
+React でよく使われる形で、「呼ばれる側の名前」と「処理する側の名前」が見分けられる。
+
+---
+
+## 15. `App` の変更（石を打つ）
+
+```jsx
+const [game, setGame] = useState(createGame)
+
+function handlePlay(row, col) {
+  setGame(play(game, row, col))   // 新しい game を作って渡す
+}
+
+const { black, white } = countStones(game.board)
+const playing = game.status === 'playing'
+// …
+<ScoreBoard black={black} white={white} turn={playing ? game.currentPlayer : null} />
+<Message text={getMessage(game, 'pvp')} pass={playing && game.passed !== null} />
+<Board board={game.board} validMoves={validMoves} lastMove={game.lastMove} onPlay={handlePlay} />
+```
+
+- **`game` は書き換えず、`play()` が返した新しい `game` を `setGame` に渡す**（L-02）。React は、新しいオブジェクトを受け取ったことで「変わった」と分かり、描き直す。
+- `play()` は、置けないマスなら受け取った `game` をそのまま返す。同じオブジェクトを渡すと、React は「変わっていない」と判断して、ふつうは描き直しを省く。もっとも、置けないマスは押せないので、普通は起きない。
+- パス（F-08）と終局（F-09）は `play()` の中で決まる。`App` は何もしなくてよい。
+- 対戦モードはまだないので、`getMessage` には `'pvp'` を渡す。Step 5 で state の `mode` に変える。
+- 並び順は画面設計（基本設計 6 章）どおり: 見出し、`ScoreBoard`、`Message`、`Board`。
+- 裏返った石（`flipped`）は、使う Step 6 で state に足す（5.1 の決まりを state にも当てはめる。使わない state を先に作ると、正しく動いているかを確かめられないため）。
+
+---
+
+## 16. テストの観点（Step 3）
+
+### 16.1 `ScoreBoard`（UT-SCORE）
+
+| ID | props | 期待結果 |
+|----|-------|----------|
+| UT-SCORE-01 | 黒 2・白 2・手番 黒 | `石の数` のリストに 2 項目。1 つ目が `黒 2` で `is-turn` あり、2 つ目が `白 2` で `is-turn` なし |
+| UT-SCORE-02 | 黒 4・白 1・手番 白 | `黒 4` は `is-turn` なし、`白 1` は `is-turn` あり |
+| UT-SCORE-03 | 黒 13・白 0・手番 なし | どちらも `is-turn` なし |
+| UT-SCORE-04 | 同上 | 1 つ目の項目に黒い石、2 つ目に白い石がある |
+
+### 16.2 `Message`（UT-MESSAGE）
+
+| ID | props | 期待結果 |
+|----|-------|----------|
+| UT-MESSAGE-01 | `text="黒の番です"`、パスなし | 状態の表示（`status`）に `黒の番です`。`message--pass` なし |
+| UT-MESSAGE-02 | パスあり | `message--pass` あり |
+
+### 16.3 `Cell`（UT-CELL、追加）
+
+| ID | props・操作 | 期待結果 |
+|----|-------------|----------|
+| UT-CELL-05 | 白い石、最後の手 | ラベル `4行4列 白 最後の手`、`cell--last` あり |
+| UT-CELL-06 | 置ける（2, 3）を押す | `onPlay` が `(2, 3)` で 1 回呼ばれる |
+| UT-CELL-07 | 置けない（0, 0）を押す | `onPlay` が呼ばれない |
+
+- `onPlay` には Vitest の偽の関数（`vi.fn()`）を渡す。呼ばれた回数と引数を後から調べられる。
+- UT-CELL-01〜04 は `last={false}` を足すだけで、観点は変えない。
+
+### 16.4 `Board`（UT-BOARD、追加）
+
+| ID | props・操作 | 期待結果 |
+|----|-------------|----------|
+| UT-BOARD-05 | `lastMove=[3, 3]` | `cell--last` が付くのは `4行4列` だけ |
+| UT-BOARD-06 | 置けるマス (5, 6) を押す | `onPlay` が `(5, 6)` で呼ばれる（行と列を取り違えていない） |
+
+- UT-BOARD-06 は、行と列が違う値のマスを使う。同じ値（例: (3, 3)）だと、取り違えても気づけないため。
+
+### 16.5 `App`（IT、追加）
+
+| ID | 操作 | 期待結果 |
+|----|------|----------|
+| IT-03 | 起動する | 石数 `黒 2`・`白 2`、黒の側が強調、メッセージ `黒の番です` |
+| IT-04 | `3行4列` を押す | 石数 `黒 4`・`白 1`、白の側が強調、メッセージ `白の番です`。`3行4列 黒 最後の手`、`4行4列 黒`（裏返った） |
+| IT-05 | 同上 | 押せるマスは `3行3列`、`3行5列`、`5行3列`（白の置ける場所）の 3 つだけ |
+| IT-06 | パスになる 12 手を打つ（下の手順） | メッセージ `黒は置ける場所がないのでパスです。白の番です`、`message--pass` あり、石数 `黒 10`・`白 6` |
+| IT-07 | 終局になる 9 手を打つ（下の手順） | メッセージ `黒の勝ちです（黒 13 - 白 0）`、押せるマスがない、どちらも強調なし、`message--pass` なし |
+
+**パスと終局の手順:** 初期状態から、ルールどおりの手を打って作る（テストのためだけの入口を `App` に作らない）。
+写した `game/` の関数で、最短の手順を探して決めた。
+
+| 場面 | 手順（ラベルの位置。黒から交互に打つ） |
+|------|------------------------------------------|
+| パス（12 手） | 3行4列、3行3列、3行2列、2行2列、1行2列、1行1列、5行6列、2行4列、1行4列、1行3列、4行2列、1行5列 |
+| 終局（9 手） | 3行4列、3行3列、3行2列、2行4列、1行5列、6行4列、7行4列、3行5列、4行6列 |
+
+- テストでは、手順を順にクリックする関数を用意する。各手は `〇行〇列 置けます` のボタンを探して押すので、手順が途中でルールに合わなくなったら、ボタンが見つからずにすぐ失敗する。
+- IT-06 は、パスの文（F-13）、`message--pass`、`play()` のパスの処理（F-08）が、画面までつながっていることを確かめる。
+
+### 16.6 回帰テスト
+
+Step 2 までの 89 件もすべて実行し、合格することを確かめる。
