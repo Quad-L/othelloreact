@@ -1,9 +1,17 @@
-// match/match.js の単体テスト（詳細設計書 4.1 の UT-M-01〜11）
+// match/match.js の単体テスト（詳細設計書 4.1 の UT-M-01〜11、27.1 の UT-M-12〜14）
 
 import { describe, it, expect } from 'vitest'
 import { BLACK, WHITE } from '../game/constants.js'
 import { createGame, play } from '../game/game.js'
-import { HUMAN, CPU, CPU_DELAY, isCpuTurn, undoForMode } from './match.js'
+import {
+  HUMAN,
+  CPU,
+  CPU_DELAY,
+  isCpuTurn,
+  undoForMode,
+  playMove,
+  withoutFlips,
+} from './match.js'
 
 /** 初期状態の game に、テストで変えたい所だけを上書きする */
 function makeGame(extra = {}) {
@@ -87,5 +95,28 @@ describe('undoForMode', () => {
     const before = structuredClone(game)
     undoForMode(game, 'cpu')
     expect(game).toEqual(before)
+  })
+})
+
+describe('playMove / withoutFlips', () => {
+  it('UT-M-12: 打った後の game と、裏返った石を返す', () => {
+    const game = createGame()
+    const result = playMove(game, 2, 3)
+    expect(result.game).toEqual(play(game, 2, 3))
+    expect(result.flipped).toEqual([[3, 3]])
+  })
+
+  it('UT-M-13: 置けないマスなら、game はそのまま、裏返った石はない', () => {
+    const game = createGame()
+    const result = playMove(game, 0, 0)
+    expect(result.game).toBe(game)
+    expect(result.flipped).toEqual([])
+  })
+
+  it('UT-M-14: withoutFlips は、受け取った game と空の裏返りを返す', () => {
+    const game = playMoves([BLACK_MOVE])
+    const result = withoutFlips(game)
+    expect(result.game).toBe(game)
+    expect(result.flipped).toEqual([])
   })
 })

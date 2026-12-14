@@ -1,4 +1,4 @@
-// 盤の 1 マス（詳細設計書 7 章、14.1）。置けるときだけ押せるボタンにする。
+// 盤の 1 マス（詳細設計書 7 章、14.1、25.4）。置けるときだけ押せるボタンにする。
 
 import { EMPTY } from '../game/constants.js'
 import { NAME } from '../match/message.js'
@@ -16,10 +16,11 @@ function getLabel(row, col, color, valid, last) {
 /**
  * @param {{
  *   row: number, col: number, color: number, valid: boolean, last: boolean,
- *   onPlay: (row: number, col: number) => void,
+ *   flip: boolean, moveNumber: number, onPlay: (row: number, col: number) => void,
  * }} props
+ *   flip は直前の手で裏返ったか、moveNumber は手の番号（何手目か）
  */
-export default function Cell({ row, col, color, valid, last, onPlay }) {
+export default function Cell({ row, col, color, valid, last, flip, moveNumber, onPlay }) {
   const classNames = ['cell']
   if (valid) classNames.push('cell--valid')
   if (last) classNames.push('cell--last')
@@ -31,7 +32,11 @@ export default function Cell({ row, col, color, valid, last, onPlay }) {
       disabled={!valid}
       onClick={() => onPlay(row, col)}
     >
-      {color !== EMPTY && <Stone color={color} />}
+      {/* 裏返った石だけ、key に手の番号を入れる。手が進むと key が変わって石が作り直され、
+          裏返りの動きが始まり直す（25.4）。裏返っていない石は作り直さない */}
+      {color !== EMPTY && (
+        <Stone key={flip ? `flip-${moveNumber}` : 'still'} color={color} flip={flip} />
+      )}
     </button>
   )
 }

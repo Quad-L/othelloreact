@@ -1,4 +1,5 @@
-// App の結合テスト（詳細設計書 10.4 の IT-01〜02、16.5 の IT-03〜07、19.2 の IT-08〜13、23.2 の IT-14〜25）
+// App の結合テスト（詳細設計書 10.4 の IT-01〜02、16.5 の IT-03〜07、19.2 の IT-08〜13、23.2 の IT-14〜25、
+// 27.3 の IT-26〜29）
 // 本物の game/ の関数と部品を組み合わせて、起動したときの画面と、クリックしたあとの画面を確かめる。
 
 import { StrictMode } from 'react'
@@ -219,6 +220,55 @@ describe('App（待った・最初から）', () => {
   })
 })
 
+// ---------- 裏返りの動き（詳細設計書 27.3） ----------
+
+/** 動きの class が付いている石の、マスのラベルを返す */
+function getFlippingLabels() {
+  return [...document.querySelectorAll('.stone--flip')].map((stone) =>
+    stone.closest('button').getAttribute('aria-label'),
+  )
+}
+
+/** 位置（例: '4行4列'）のマスにある石の要素を返す */
+function getStoneAt(position) {
+  const cell = screen.getByRole('button', { name: new RegExp(`^${position} `) })
+  return cell.querySelector('.stone')
+}
+
+describe('App（裏返りの動き）', () => {
+  it('IT-26: 打つと、裏返った石だけに動きの class が付く（置いた石には付かない）', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+
+    await playMoves(user, [[2, 3]])
+
+    expect(getFlippingLabels()).toEqual(['4行4列 黒'])
+  })
+
+  it('IT-27: 「待った」のあとは、動きの class が付いた石がない', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+
+    await playMoves(user, [[2, 3]])
+    await user.click(screen.getByRole('button', { name: '待った' }))
+
+    expect(getFlippingLabels()).toEqual([])
+  })
+
+  it('IT-28: 同じ石が 2 手続けて裏返ると、石の要素が作り直される', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+
+    await playMoves(user, [[2, 3]])
+    const before = getStoneAt('4行4列')
+    await playMoves(user, [[2, 2]])
+    const after = getStoneAt('4行4列')
+
+    expect(after).not.toBe(before)
+    expect(after).toHaveClass('stone--white', 'stone--flip')
+  })
+})
+
 // ---------- CPU 対戦（詳細設計書 23.2） ----------
 
 const CPU_LABEL = 'CPUと対戦（あなたが黒）'
@@ -418,5 +468,16 @@ describe('App（CPU 対戦）', () => {
 
     expect(screen.getByRole('button', { name: '5行3列 白 最後の手' })).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('黒の番です')
+  })
+
+  it('IT-29: CPU が打つと、CPU が裏返した石だけに動きの class が付く', async () => {
+    render(<App />)
+    await selectMode(CPU_LABEL)
+    await playMoves(user, [[2, 3]])
+
+    advance(CPU_DELAY)
+
+    // 人間の手で裏返った 4行4列 からは外れ、CPU の手で裏返った 5行4列 だけになる
+    expect(getFlippingLabels()).toEqual(['5行4列 白'])
   })
 })

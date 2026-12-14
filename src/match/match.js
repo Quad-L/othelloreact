@@ -1,8 +1,9 @@
-// 対局の進め方（詳細設計書 2 章）。
+// 対局の進め方（詳細設計書 2 章、24 章）。
 // game/ が知らないこと（対戦モード、CPU の担当）を扱う。React は使わない。
 
 import { BLACK, WHITE } from '../game/constants.js'
-import { undo } from '../game/game.js'
+import { play, undo } from '../game/game.js'
+import { getFlippedCells } from '../game/board.js'
 
 /** CPU 対戦での人間の色（先手） */
 export const HUMAN = BLACK
@@ -39,4 +40,26 @@ export function undoForMode(game, mode) {
     }
   }
   return next
+}
+
+/**
+ * 石を打ち、打った後の game と、裏返った石を返す（24.2）。
+ * 裏返った石は、打つ前と後の盤を比べて求める（写した getFlippedCells）。
+ * @param {import('../game/game.js').GameState} game
+ * @param {number} row
+ * @param {number} col
+ * @returns {{ game: import('../game/game.js').GameState, flipped: [number, number][] }}
+ */
+export function playMove(game, row, col) {
+  const next = play(game, row, col)
+  return { game: next, flipped: getFlippedCells(game.board, next.board) }
+}
+
+/**
+ * 裏返りのない形にする（24.2）。待った、最初から、モードの変更、起動したときに使う。
+ * @param {import('../game/game.js').GameState} game
+ * @returns {{ game: import('../game/game.js').GameState, flipped: [number, number][] }}
+ */
+export function withoutFlips(game) {
+  return { game, flipped: [] }
 }
